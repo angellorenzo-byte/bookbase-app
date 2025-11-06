@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BookBase — Gestión de Biblioteca (splash controlado)</title>
+  <link href="" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #fff;
+      --primary: #0b2a4a;
+      --accent: #9be14b;
+      --muted: #6b7280;
+      --radius: 12px;
+      --shadow: 0 4px 12px rgba(0,0,0,0.08);
+    }
+
+    /* Estilos generales */
+    body { font-family: "Inter", sans-serif; background: var(--bg); color: var(--primary); margin: 0; padding: 20px; }
+    header { text-align: center; margin-bottom: 20px; }
+    header h1 { font-size: 1.8em; color: var(--primary); }
+    main { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; max-width: 1200px; margin: auto; }
+    .card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; }
+    h2 { margin-top: 0; font-size: 1.2em; border-bottom: 2px solid var(--accent); padding-bottom: 6px; }
+    label { font-weight: 600; display: block; margin-top: 10px; color: var(--primary); }
+    input, select, button { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 8px; margin-top: 4px; }
+    button { background: var(--primary); color: #fff; border: none; border-radius: 8px; padding: 8px 14px; margin-top: 8px; cursor: pointer; font-weight: 600; transition: background 0.3s; }
+    button:hover { background: #133b6d; }
+    .search { display: flex; gap: 8px; margin-bottom: 14px; }
+    .search input { flex: 1; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9em; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; }
+    th { background: var(--accent); color: var(--primary); }
+    tr:hover { background: #f9fcf3; }
+    footer { text-align: center; margin-top: 20px; font-size: 13px; color: var(--muted); }
+    @media(max-width: 900px) { main { grid-template-columns: 1fr; } }
+
+    /* Splash (controlado por JS) */
+    #splash {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(135deg,#0b2a4a,#133b6d);
+      color: #fff;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      z-index:9999;
+      transition: opacity .5s ease, visibility .5s ease;
+    }
+    #splash.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    #splash img { width: 140px; border-radius:12px; box-shadow:0 6px 20px rgba(0,0,0,.4); }
+    #splash h1 { margin: 18px 0 6px; color: var(--accent); }
+    #splash p { margin: 0; opacity: .9; }
+  </style>
+</head>
+<body>
+  <!-- Pantalla de inicio (splash) -->
+  <div id="splash" aria-hidden="true">
+    <!-- Asegúrate de tener la imagen en la misma carpeta con este nombre -->
+    <img src="C:\Users\CAÑON CASTILLO\Desktop\proyecto sena book-base\WhatsApp Image 2025-09-23 at 14.44.05.jpeg" alt="Logo BookBase">
+    <h1>BookBase</h1>
+    <p>Bienvenido — cargando aplicación...</p>
+  </div>
+
+  <header>
+    <h1>📚 BookBase — Gestión de Biblioteca</h1>
+    <p>Administra tus libros y controla los préstamos fácilmente.</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Agregar libro</h2>
+      <form id="formLibro" novalidate>
+        <label for="titulo">Título</label><input type="text" id="titulo" required>
+        <label for="autor">Autor</label><input type="text" id="autor" required>
+        <label for="categoria">Categoría</label><input type="text" id="categoria">
+        <label for="anio">Año</label><input type="number" id="anio" min="1000" max="9999">
+        <label for="isbn">ISBN</label><input type="text" id="isbn">
+        <button type="submit">Guardar Libro</button>
+      </form>
+
+      <hr style="margin: 20px 0; border: none; border-top: 1px solid #eee;">
+
+      <h2>Registrar préstamo</h2>
+      <form id="formPrestamo" novalidate>
+        <label for="usuario">Usuario</label><input type="text" id="usuario" required>
+        <label for="libroSelect">Libro</label><select id="libroSelect" required></select>
+        <label for="fechaDev">Fecha de devolución (planificada)</label><input type="date" id="fechaDev" required>
+        <button type="submit">Registrar Préstamo</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Libros y Préstamos</h2>
+      <div class="search"><input type="text" id="buscar" placeholder="Buscar libro..."></div>
+
+      <table id="tablaLibros">
+        <thead><tr><th>Título</th><th>Autor</th><th>Categoría</th><th>Año</th><th>Disponibles</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h2 style="margin-top: 30px;">Préstamos Activos</h2>
+      <table id="tablaPrestamos">
+        <thead><tr><th>Usuario</th><th>Libro</th><th>Fecha devolución</th><th>Acción</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer>BookBase © 2025 — Desarrollado por Ángel Lorenzo Cañón Castillo</footer>
+
+  <script>
+    /***** CONTROL DEL SPLASH: mostrar solo 1 vez por sesión *****/
+    (function handleSplash() {
+      const splash = document.getElementById('splash');
+      const showed = sessionStorage.getItem('bookbase_splash_shown');
+
+      if (showed) {
+        // si ya se mostró esta sesión, ocultar inmediatamente
+        splash.classList.add('hidden');
+      } else {
+        // mostrar durante 3s y marcar en sessionStorage
+        setTimeout(() => {
+          splash.classList.add('hidden');
+        }, 3000);
+        sessionStorage.setItem('bookbase_splash_shown', '1');
+      }
+    })();
+
+    /***** INDEXEDDB + LÓGICA APP (sin recargas) *****/
+    const formLibro = document.getElementById('formLibro');
+    const inputTitulo = document.getElementById('titulo');
+    const inputAutor = document.getElementById('autor');
+    const inputCategoria = document.getElementById('categoria');
+    const inputAnio = document.getElementById('anio');
+    const inputIsbn = document.getElementById('isbn');
+
+    const formPrestamo = document.getElementById('formPrestamo');
+    const inputUsuario = document.getElementById('usuario');
+    const selectLibro = document.getElementById('libroSelect');
+    const inputFechaDev = document.getElementById('fechaDev');
+
+    const tablaLibrosBody = document.querySelector('#tablaLibros tbody');
+    const tablaPrestamosBody = document.querySelector('#tablaPrestamos tbody');
+    const buscarInput = document.getElementById('buscar');
+
+    let db;
+    const request = indexedDB.open("BookBaseDB_fixed", 1);
+
+    request.onupgradeneeded = (e) => {
+      db = e.target.result;
+      if (!db.objectStoreNames.contains("libros")) db.createObjectStore("libros", { keyPath: "id", autoIncrement: true });
+      if (!db.objectStoreNames.contains("prestamos")) db.createObjectStore("prestamos", { keyPath: "id", autoIncrement: true });
+    };
+
+    request.onsuccess = (e) => {
+      db = e.target.result;
+      mostrarLibros();
+      mostrarPrestamos();
+      actualizarSelectLibros();
+    };
+
+    request.onerror = () => console.error("Error al abrir la base de datos.");
+
+    // --- Agregar libro ---
+    formLibro.addEventListener("submit", (e) => {
+      e.preventDefault(); // evita recarga
+      const libro = {
+        titulo: inputTitulo.value.trim(),
+        autor: inputAutor.value.trim(),
+        categoria: inputCategoria.value.trim(),
+        anio: inputAnio.value ? parseInt(inputAnio.value) : "",
+        isbn: inputIsbn.value.trim(),
+        disponibles: 1
+      };
+      const tx = db.transaction("libros", "readwrite");
+      tx.objectStore("libros").add(libro);
+      tx.oncomplete = () => {
+        formLibro.reset();
+        mostrarLibros();
+        actualizarSelectLibros();
+      };
+      tx.onerror = (err) => console.error('Error al agregar libro:', err);
+    });
+
+    // --- Registrar préstamo (corregido: validaciones y uso seguro de libroId) ---
+    formPrestamo.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const usuario = inputUsuario.value.trim();
+      const libroId = parseInt(selectLibro.value, 10);
+      const fechaDev = inputFechaDev.value;
+
+      if (!usuario || !libroId || !fechaDev) {
+        alert('Completa todos los campos del préstamo.');
+        return;
+      }
+
+      const txLib = db.transaction("libros", "readwrite");
+      const storeLib = txLib.objectStore("libros");
+      storeLib.get(libroId).onsuccess = (ev) => {
+        const libro = ev.target.result;
+        if (!libro) return alert('Libro no encontrado.');
+        if ((libro.disponibles || 0) <= 0) return alert('No hay ejemplares disponibles.');
+
+        libro.disponibles = (libro.disponibles || 0) - 1;
+        storeLib.put(libro);
+
+        const txPre = db.transaction("prestamos", "readwrite");
+        txPre.objectStore("prestamos").add({
+          usuario,
+          libroId: libro.id,
+          libro: libro.titulo,
+          fechaDev,
+          estado: "Prestado"
+        });
+        txPre.oncomplete = () => {
+          formPrestamo.reset();
+          mostrarPrestamos();
+          mostrarLibros();
+          actualizarSelectLibros();
+        };
+      };
+    });
+
+    // --- Devolver préstamo: marca devuelto y suma disponibilidad ---
+    function devolverLibro(id) {
+      const tx = db.transaction(["prestamos", "libros"], "readwrite");
+      const prestamosStore = tx.objectStore("prestamos");
+      const librosStore = tx.objectStore("libros");
+
+      prestamosStore.get(id).onsuccess = (e) => {
+        const prestamo = e.target.result;
+        if (!prestamo) return;
+        prestamo.estado = "Devuelto";
+        prestamosStore.put(prestamo);
+
+        librosStore.get(prestamo.libroId).onsuccess = (ev) => {
+          const libro = ev.target.result;
+          if (libro) {
+            libro.disponibles = (libro.disponibles || 0) + 1;
+            librosStore.put(libro);
+          }
+        };
+      };
+
+      tx.oncomplete = () => {
+        mostrarPrestamos();
+        mostrarLibros();
+        actualizarSelectLibros();
+      };
+      tx.onerror = (err) => console.error('Error en devolución:', err);
+    }
+
+    // --- Mostrar libros ---
+    function mostrarLibros(filtro = "") {
+      tablaLibrosBody.innerHTML = "";
+      const tx = db.transaction("libros", "readonly");
+      const store = tx.objectStore("libros");
+      store.openCursor().onsuccess = (e) => {
+        const cursor = e.target.result;
+        if (!cursor) return;
+        const libro = cursor.value;
+        const text = (libro.titulo + " " + (libro.autor || "")).toLowerCase();
+        if (text.includes((filtro || "").toLowerCase())) {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${escapeHtml(libro.titulo)}</td>
+            <td>${escapeHtml(libro.autor || "-")}</td>
+            <td>${escapeHtml(libro.categoria || "-")}</td>
+            <td>${libro.anio || "-"}</td>
+            <td>${libro.disponibles || 0}</td>
+          `;
+          tablaLibrosBody.appendChild(tr);
+        }
+        cursor.continue();
+      };
+    }
+
+    // --- Mostrar solo préstamos activos ---
+    function mostrarPrestamos() {
+      tablaPrestamosBody.innerHTML = "";
+      const tx = db.transaction("prestamos", "readonly");
+      const store = tx.objectStore("prestamos");
+      store.openCursor().onsuccess = (e) => {
+        const cursor = e.target.result;
+        if (!cursor) return;
+        const p = cursor.value;
+        if (p.estado === "Prestado") {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${escapeHtml(p.usuario)}</td>
+            <td>${escapeHtml(p.libro)}</td>
+            <td>${escapeHtml(p.fechaDev)}</td>
+            <td><button data-id="${p.id}">Devolver</button></td>
+          `;
+          tr.querySelector('button').addEventListener('click', () => devolverLibro(p.id));
+          tablaPrestamosBody.appendChild(tr);
+        }
+        cursor.continue();
+      };
+    }
+
+    // --- Actualizar select de libros disponibles ---
+    function actualizarSelectLibros() {
+      selectLibro.innerHTML = '<option value="">-- seleccionar --</option>';
+      const tx = db.transaction("libros", "readonly");
+      const store = tx.objectStore("libros");
+      store.openCursor().onsuccess = (e) => {
+        const cursor = e.target.result;
+        if (!cursor) return;
+        const libro = cursor.value;
+        if ((libro.disponibles || 0) > 0) {
+          const opt = document.createElement('option');
+          opt.value = libro.id;
+          opt.textContent = `${libro.titulo} (${libro.disponibles})`;
+          selectLibro.appendChild(opt);
+        }
+        cursor.continue();
+      };
+    }
+
+    // --- Buscador ---
+    buscarInput.addEventListener('input', (e) => mostrarLibros(e.target.value || ""));
+
+    // --- Helper para escapar HTML ---
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    }
+  </script>
+</body>
+</html>
